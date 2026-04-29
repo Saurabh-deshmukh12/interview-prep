@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum Outcome {
+  SELECTED
+  REJECTED
+  PENDING
+}
+
+enum ProgressStatus {
+  GOT_IT
+  NEEDS_WORK
+  SKIPPED
+}
+
+enum RoundType {
+  ONLINE_ASSESSMENT
+  TECHNICAL
+  SYSTEM_DESIGN
+  HR
+  MANAGERIAL
+  CASE_STUDY
+  GROUP_DISCUSSION
+  OTHER
+}
+
+enum RoundOutcome {
+  CLEARED
+  NOT_CLEARED
+  PENDING
+}
+
+enum QuestionType {
+  CODING
+  THEORETICAL
+  SYSTEM_DESIGN
+  BEHAVIOURAL
+  PUZZLE
+  OTHER
+}
+
+model User {
+  id         String   @id @default(uuid())
+  name       String
+  email      String   @unique
+  password   String
+  role       Role     @default(USER)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+
+  questions             Question[]
+  mock_sessions         MockSession[]
+  user_progress         UserProgress[]
+  experiences_submitted InterviewExperience[] @relation("SubmittedBy")
+  experiences_for       InterviewExperience[] @relation("SubmittedFor")
+
+  @@map("users")
+}
+
+model Question {
+  id              String     @id @default(uuid())
+  topic           String
+  difficulty      Difficulty
+  question_text   String
+  expected_answer String
+  code_snippet    String?
+  tags            String[]
+  created_by      String
+  created_at      DateTime   @default(now())
+
+  creator                User                  @relation(fields: [created_by], references: [id])
+  mock_session_questions MockSessionQuestion[]
+  user_progress          UserProgress[]
+
+  @@map("questions")
+}
+
+model InterviewExperience {
+  id                String   @id @default(uuid())
+  submitted_by      String
+  submitted_for     String
+  company           String
+  role              String
+  difficulty_rating Int
+  outcome           Outcome
+  interview_date    DateTime
+  overall_tips      String?
+  created_at        DateTime @default(now())
+
+  submitter User              @relation("SubmittedBy", fields: [submitted_by], references: [id])
+  candidate User              @relation("SubmittedFor", fields: [submitted_for], references: [id])
+  rounds    InterviewRound[]
+
+  @@map("interview_experiences")
+}
+
+model InterviewRound {
+  id               String       @id @default(uuid())
+  experience_id    String
+  round_number     Int
+  round_type       RoundType
+  round_title      String?
+  duration_minutes Int?
+  difficulty       Difficulty?
+  experience_text  String?
+  outcome          RoundOutcome
+  created_at       DateTime     @default(now())
+
+  experience InterviewExperience @relation(fields: [experience_id], references: [id], onDelete: Cascade)
+  questions  RoundQuestion[]
+
+  @@map("interview_rounds")
+}
+
+model RoundQuestion {
+  id              String       @id @default(uuid())
+  round_id        String
+  question_number Int
+  question_text   String
+  question_type   QuestionType
+  user_answer     String?
+  correct_answer  String?
+  was_answered    Boolean      @default(false)
+  difficulty      Difficulty?
+  topic           String?
+  notes           String?
+
+  round InterviewRound @relation(fields: [round_id], references: [id], onDelete: Cascade)
+
+  @@map("round_questions")
+}
+
+model MockSession {
+  id               String    @id @default(uuid())
+  user_id          String
+  topics           String[]
+  duration_minutes Int
+  score            Int?
+  completed_at     DateTime?
+
+  user      User                  @relation(fields: [user_id], references: [id])
+  questions MockSessionQuestion[]
+
+  @@map("mock_sessions")
+}
+
+model MockSessionQuestion {
+  id          String   @id @default(uuid())
+  session_id  String
+  question_id String
+  user_answer String?
+  is_correct  Boolean?
+
+  session  MockSession @relation(fields: [session_id], references: [id])
+  question Question    @relation(fields: [question_id], references: [id])
+
+  @@map("mock_session_questions")
+}
+
+model UserProgress {
+  id          String         @id @default(uuid())
+  user_id     String
+  question_id String
+  status      ProgressStatus
+  updated_at  DateTime       @updatedAt
+
+  user     User     @relation(fields: [user_id], references: [id])
+  question Question @relation(fields: [question_id], references: [id])
+
+  @@unique([user_id, question_id])
+  @@map("user_progress")
+}
